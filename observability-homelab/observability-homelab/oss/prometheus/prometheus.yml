@@ -1,0 +1,69 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  # The app's own /metrics endpoint (prometheus_client)
+  - job_name: flask-app
+    static_configs:
+      - targets: ["app:5000"]
+
+  # The host (EC2 or your laptop). node-exporter runs on the host network.
+  - job_name: node
+    static_configs:
+      - targets: ["host.docker.internal:9100"]
+
+  # Every container
+  - job_name: cadvisor
+    static_configs:
+      - targets: ["cadvisor:8080"]
+
+  # The OpenTelemetry Collector: its own health + RED metrics built from spans
+  - job_name: otel-collector
+    static_configs:
+      - targets: ["otel-collector:8888", "otel-collector:8889"]
+
+  # Uptime probe: blackbox-exporter calls /health like a user would
+  - job_name: blackbox-http
+    metrics_path: /probe
+    params:
+      module: [http_2xx]
+    static_configs:
+      - targets: ["http://app:5000/health"]
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: blackbox-exporter:9115
+
+  # Network devices over SNMP. Add your mentor's gear IP under targets.
+  - job_name: snmp
+    metrics_path: /snmp
+    params:
+      auth: [lab_v2]
+      module: [system, if_mib]
+    static_configs:
+      - targets:
+          - lab-switch          # practice device (container)
+          # - 192.168.1.1       # real switch/router at your mentor's house
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: snmp-exporter:9116

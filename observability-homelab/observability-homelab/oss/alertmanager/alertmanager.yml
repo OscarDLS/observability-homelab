@@ -1,0 +1,13 @@
+route:
+  receiver: default
+  group_by: [alertname, instance]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+
+receivers:
+  - name: default
+    # Optional: send alerts to your own Discord channel.
+    # Discord: Server Settings > Integrations > Webhooks > New Webhook > Copy URL
+    # discord_configs:
+    #   - webhook_url: "https://discord.com/api/webhooks/REPLACE_ME"
