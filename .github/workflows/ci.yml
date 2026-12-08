@@ -1,0 +1,43 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-and-smoke-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Validate Prometheus config and alert rules
+        run: |
+          docker run --rm --entrypoint promtool \
+            -v "$PWD/oss/prometheus:/etc/prometheus" \
+            prom/prometheus:latest check config /etc/prometheus/prometheus.yml
+
+      - name: Validate OpenTelemetry Collector config
+        run: |
+          docker run --rm -v "$PWD/oss/otel-collector/config.yaml:/c.yaml" \
+            otel/opentelemetry-collector-contrib:latest validate --config=/c.yaml
+
+      - name: Build and start the app with Redis
+        run: docker compose -f compose.yaml up -d --build app redis
+
+      - name: Smoke test /health and /metrics
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:5000/health; then break; fi
+            sleep 2
+          done
+          curl -fsS http://localhost:5000/health
+          curl -fsS http://localhost:5000/
+          curl -fsS http://localhost:5000/metrics | grep app_http_requests_total
+
+      - name: Show app logs if something failed
+        if: failure()
+        run: docker compose -f compose.yaml logs app
+
+      - name: Tear down
+        if: always()
+        run: docker compose -f compose.yaml down

@@ -1,0 +1,54 @@
+# OpenTelemetry Collector: receive -> process -> export
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+processors:
+  # Protect the collector from running out of memory
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 200
+  # Stamp every span with where it came from
+  resource:
+    attributes:
+      - key: lab.owner
+        value: oscar
+        action: upsert
+  # Send data in batches (fewer, bigger network calls)
+  batch: {}
+
+connectors:
+  # Builds RED metrics (calls, errors, duration) from the spans themselves
+  spanmetrics: {}
+
+exporters:
+  otlp/jaeger:
+    endpoint: jaeger:4317
+    tls:
+      insecure: true
+  prometheus:
+    endpoint: 0.0.0.0:8889
+  debug:
+    verbosity: basic
+
+service:
+  telemetry:
+    metrics:
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: 0.0.0.0
+                port: 8888
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, resource, batch]
+      exporters: [otlp/jaeger, spanmetrics, debug]
+    metrics:
+      receivers: [spanmetrics]
+      exporters: [prometheus]

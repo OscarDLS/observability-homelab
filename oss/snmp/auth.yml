@@ -1,0 +1,9 @@
+# SNMP credentials for snmp-exporter. lab_v2 matches the lab-switch container.
+auths:
+  lab_v2:
+    version: 2
+    community: labro
+  # For real gear, add the community (v2c) or user (v3) your mentor sets up:
+  # mentor_v2:
+  #   version: 2
+  #   community: REPLACE_ME
