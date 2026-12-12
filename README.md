@@ -1,7 +1,3 @@
-<<<<<<< HEAD
-=======
-[README.md](https://github.com/user-attachments/files/35900031/README.md)
->>>>>>> 9225c784d84ae3095e170aece7d212c2cf17c21f
 # Observability Home Lab
 
 A Flask + Redis app running in Docker, monitored two ways:
