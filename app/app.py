@@ -152,7 +152,7 @@ def error():
 
 @app.route("/version")
 def version():
-    return {"version": "1.0.0"}
+    return {"version": "1.0.0"} 
 
 
 @app.get("/cpu")
