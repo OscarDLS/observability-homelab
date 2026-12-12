@@ -1,0 +1,115 @@
+# Open-source overlay: OpenTelemetry Collector, Jaeger, Prometheus, Alertmanager, Grafana,
+# node-exporter (the host), cAdvisor (containers), blackbox (uptime) and snmp-exporter (network).
+services:
+  app:
+    command: ["opentelemetry-instrument", "gunicorn", "--bind", "0.0.0.0:5000", "--workers", "1", "--threads", "4", "app:app"]
+    environment:
+      - OTEL_SERVICE_NAME=flask-lab
+      - OTEL_RESOURCE_ATTRIBUTES=service.version=1.0.0,deployment.environment.name=lab
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
+      - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+      - OTEL_TRACES_EXPORTER=otlp
+      - OTEL_METRICS_EXPORTER=none
+      - OTEL_LOGS_EXPORTER=none
+      - OTEL_PYTHON_LOG_CORRELATION=true
+    depends_on:
+      - otel-collector
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:latest
+    container_name: otel-collector
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./oss/otel-collector/config.yaml:/etc/otelcol/config.yaml:ro
+    restart: unless-stopped
+
+  jaeger:
+    # Pinned on purpose: in testing (Dec 2026) Jaeger 2.23 did not answer Grafana's Jaeger data source; 2.15.0 does
+    image: jaegertracing/jaeger:2.15.0
+    container_name: jaeger
+    ports:
+      - "16686:16686"
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.retention.time=7d
+    volumes:
+      - ./oss/prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "9090:9090"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+  alertmanager:
+    image: prom/alertmanager:latest
+    container_name: alertmanager
+    command: ["--config.file=/etc/alertmanager/alertmanager.yml"]
+    volumes:
+      - ./oss/alertmanager:/etc/alertmanager:ro
+    ports:
+      - "9093:9093"
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}
+    volumes:
+      - ./oss/grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+
+  # Host metrics (CPU, memory, disk, network). Runs on the host network so it sees the real NICs.
+  node-exporter:
+    image: prom/node-exporter:latest
+    container_name: node-exporter
+    command: ["--path.rootfs=/host"]
+    network_mode: host
+    pid: host
+    volumes:
+      - /:/host:ro
+    restart: unless-stopped
+
+  # Per-container metrics (CPU, memory, network per container)
+  cadvisor:
+    image: ghcr.io/google/cadvisor:0.55.1
+    container_name: cadvisor
+    privileged: true
+    devices:
+      - /dev/kmsg
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+    restart: unless-stopped
+
+  # Uptime checks from the outside: "is /health answering?"
+  blackbox-exporter:
+    image: prom/blackbox-exporter:latest
+    container_name: blackbox-exporter
+    restart: unless-stopped
+
+  # Turns SNMP walks into Prometheus metrics (switches, routers, firewalls, APs)
+  snmp-exporter:
+    image: prom/snmp-exporter:latest
+    container_name: snmp-exporter
+    command:
+      - --config.file=/etc/snmp_exporter/snmp.yml
+      - --config.file=/etc/snmp_exporter/auth.yml
+    volumes:
+      - ./oss/snmp/auth.yml:/etc/snmp_exporter/auth.yml:ro
+    restart: unless-stopped
+
+volumes:
+  prometheus-data:
+  grafana-data:

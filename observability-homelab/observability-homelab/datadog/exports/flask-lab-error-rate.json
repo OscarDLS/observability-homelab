@@ -1,0 +1,24 @@
+{
+	"id": 352720342,
+	"name": "Flask Lab error rate",
+	"type": "query alert",
+	"query": "sum(last_5m):(default_zero(sum:trace.flask.request.errors{service:flask-lab}.as_count()) / default_zero(sum:trace.flask.request.hits{service:flask-lab}.as_count())) > 0.05",
+	"message": "{{#is_alert}}\n**What's wrong:** More than 5% of requests to `service:flask-lab` are failing. Error rate over the last 5 minutes is {{value}} (threshold {{threshold}}, where 0.05 = 5%).\n\n**Impact:** Users are likely getting HTTP 5xx responses from the Flask app.\n\n**What to check first:**\n1. Open the APM service page for flask-lab and see which resource (endpoint) the errors come from. Some errors from `GET /error` are expected; a spike on `GET /` or `GET /health` is not.\n2. Look at error traces in the Trace Explorer (`service:flask-lab status:error`) for the exception type and stack trace.\n3. Check error logs: `service:flask-lab status:error` in Log Explorer.\n4. Check whether the `app` or `redis` containers on host obs-lab restarted or are out of memory (see the \"Flask Lab: Service Health\" dashboard).\n5. Ask whether anything was deployed or changed in the last 30 minutes.\n{{/is_alert}}\n\n{{#is_recovery}}\nRecovered: the flask-lab error rate is back under 5% ({{value}}).\n{{/is_recovery}}\n\nDashboard: /dashboard/z6a-g23-8sh\n\n@oscardelossantos13@gmail.com",
+	"tags": [
+		"service:flask-lab",
+		"env:lab"
+	],
+	"options": {
+		"include_tags": true,
+		"notify_audit": false,
+		"on_missing_data": "default",
+		"require_full_window": false,
+		"thresholds": {
+			"critical": 0.05
+		},
+		"new_host_delay": 300
+	},
+	"priority": 5,
+	"draft_status": "draft",
+	"assets": []
+}

@@ -1,0 +1,15 @@
+# Datadog Network Device Monitoring (SNMP) check.
+# lab-switch is the practice device. Add your mentor's gear as another instance.
+init_config:
+  loader: core
+  use_device_id_as_hostname: true
+instances:
+  - ip_address: '172.30.0.50'   # lab-switch container
+    community_string: 'labro'
+    tags:
+      - 'site:home-lab'
+      - 'device:practice-switch'
+#  - ip_address: '192.168.1.1'     # real device IP at your mentor's house
+#    community_string: 'YOUR_RO_COMMUNITY'
+#    tags:
+#      - 'site:mentor-lab'

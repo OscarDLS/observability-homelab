@@ -1,0 +1,61 @@
+# Base stack: the app, its Redis cache, a load generator and a fake network switch.
+# Run it with ONE of the monitoring overlays:
+#   docker compose -f compose.yaml -f compose.datadog.yaml up -d --build
+#   docker compose -f compose.yaml -f compose.oss.yaml up -d --build
+name: obslab
+
+services:
+  app:
+    build: ./app
+    image: flask-lab:latest
+    container_name: app
+    environment:
+      - REDIS_HOST=redis
+      - SERVICE_NAME=flask-lab
+      - APP_VERSION=1.0.0
+    ports:
+      - "5000:5000"
+    depends_on:
+      - redis
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: redis
+    restart: unless-stopped
+
+  # Sends steady traffic so dashboards always have data: mostly good, some slow, a few errors
+  loadgen:
+    image: curlimages/curl:latest
+    container_name: loadgen
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          curl -s -o /dev/null http://app:5000/
+          curl -s -o /dev/null http://app:5000/health
+          n=$$((RANDOM % 20))
+          if [ $$n -eq 0 ]; then curl -s -o /dev/null http://app:5000/error; fi
+          if [ $$n -eq 1 ]; then curl -s -o /dev/null http://app:5000/slow; fi
+          if [ $$n -eq 2 ]; then curl -s -o /dev/null http://app:5000/cpu; fi
+          sleep 1
+        done
+    depends_on:
+      - app
+    restart: unless-stopped
+
+  # A Linux container running an SNMP agent, so you can practice network monitoring before real gear
+  lab-switch:
+    build: ./lab-switch
+    image: lab-switch:latest
+    container_name: lab-switch
+    networks:
+      default:
+        ipv4_address: 172.30.0.50
+    restart: unless-stopped
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
